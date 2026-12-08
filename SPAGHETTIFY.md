@@ -182,7 +182,7 @@ Why XOF instead of a fixed-size BLAKE3 digest? XOF mode produces deterministic 6
 
 **Key property**: the original input bytes are fed into the multi-hash directly, not just thru chaos_amp. A complete break of chaos_amp (suppose someone publishes a polynomial-time inverter tomorrow) still leaves the attacker facing a 3-way-XOR of three independent cryptographic hashes over `(known chaos_state ‖ unknown input)`. Inverting that requires simultaneously inverting BLAKE3 AND SHA3-256 AND SHA-512 — three constructions chosen for maximum design diversity (Merkle tree of ChaCha-based compression vs Keccak sponge vs Merkle-Damgård ARX).
 
-Output security holds if **any one** of {chaos_amp, BLAKE3, SHA3-256, SHA-512} survives cryptanalysis.
+Output security holds if **any one** of {chaos_amp, BLAKE3, SHA3-256, SHA-512} survives cryptanalysis. §5.4 says which properties that sentence covers (pseudorandomness, and so hiding) and which need their own argument (preimages).
 
 ### 5.3 Collision resistance
 
@@ -195,6 +195,26 @@ That binding is what defeats the usual objection to XOR-combining hashes. The co
 - **chaos_amp's own collisions** are common by design: the lossy ops destroy ~700–2500 bits per call. They are harmless for the same reason: the original input reaches the finalizer directly.
 
 So the cost of a collision is the generic birthday bound of a 256-bit output, 2¹²⁸, the same as SHA3-256's. Like SHA-3's, that is conjectured rather than proven; unlike SHA-3's, it has not yet been tested by outside cryptanalysis, and attempts are welcome. It makes spaghettify suitable for commitments and Merkle trees as well as identity derivation (FGTW's pulse uses it for its tree nodes).
+
+### 5.4 Preimage resistance and hiding (commitments)
+
+Everything above treats the input as public: a handle is typed, and the output only has to be binding. A **commitment** asks for more. `C = spaghettify(secret)` is published, the secret stays hidden for years, and an attacker who wants to open `C` needs a preimage. That attacker never inverts chaos_amp: they compute it forwards for every candidate and look for a string whose three finalizer hashes XOR to `C`. The path-explosion argument of §6 says nothing against that search. The finalizer is the whole target, so this section argues it directly.
+
+**What "any one survives" covers, and what it does not.** XOR is a robust combiner for *pseudorandomness*: if one of the three hashes behaves as a random function independent of the other two, the XOR does. That is the property hiding needs, and the §5.2 claim holds for it. XOR is **not** a robust combiner for preimage resistance in general. Leurent and Wang (EUROCRYPT 2015, "The Sum Can Be Weaker Than Each Part") find preimages for `H₁(M) ⊕ H₂(M)` in about 2^(5n/6) when both are narrow-pipe iterated hashes; Dinur (EUROCRYPT 2016) reaches 2^(2n/3) for two Merkle-Damgård hashes; "Functional Graph Revisited" (CRYPTO 2017) reaches 2^(5n/8). For n = 256 the last is 2¹⁶⁰, well under 2²⁵⁶. So "three hashes must be inverted at once" is not an argument by itself, and the reasons these attacks miss spaghettify are stated here, not assumed:
+
+- **They need narrow pipes.** Each attack steers the internal chaining states of both hashes at once (the interchange structure), and its cost is counted in n-bit state collisions. Two of the three hashes here carry far more state than they output: SHA-512 chains 512 bits and is truncated to 256, and SHA3-256 carries a 1600-bit state with a 512-bit capacity. Steering either costs on the order of 2²⁵⁶ per state collision, which is the generic bound already. Only BLAKE3 has 256-bit chaining values, and it is a tree, not a chain.
+- **They need enormous messages.** The best cases are reached only at message lengths of 2^(n/3) blocks and more, 2⁸⁵ blocks at n = 256. A commitment's opening has a fixed, small size, and a verifier that refuses any other size removes the attack's working room entirely. **A protocol that commits with spaghettify must fix the length of what it commits to.**
+- **They need a free message.** The interchange structure is assembled from message fragments that are reused across many candidate messages sharing chaining states. The finalizer's input begins with `chaos_state`, a function of the whole rest, so two different inputs do not share even their first block, and no chaining state is reused between candidates. This is the same binding as §5.3, and it is only as strong as chaos_amp's output is spread (see the open item below).
+
+With those in place the cost of a preimage is the generic one: 2²⁵⁶ classical evaluations, about 2¹²⁸ with Grover, each evaluation a full spaghettify. Conjectured, as in §5.3, and not yet tested by outside cryptanalysis.
+
+**Hiding.** The output leaks nothing useful about a secret input when (a) the input carries at least 256 bits that the attacker cannot guess, and (b) one of the three hashes behaves as a random function on it. Requirement (a) is the caller's: spaghettify is not memory-hard (§2), so a secret with little entropy is searched at full hash speed, and no amount of finalizer strength helps. A commitment whose nonce may come from a weak generator belongs behind `handle_proof`'s memory-hard walk, with spaghettify as its last step.
+
+**Binding.** Opening one commitment two ways is a collision, covered by §5.3: 2¹²⁸.
+
+**Open item: how spread is the chaos state?** §5.3 and the third point above both lean on `chaos_state` tying the first 48 bytes to the rest, and §5.3 prices a free string's self-consistency at 2⁻³⁸⁴, which assumes the state is close to uniform over its 384 bits. chaos_amp is lossy on purpose (~700–2500 bits destroyed per call), and this document does not yet say how many bits of entropy its 48-byte output keeps. If that number were small, inputs sharing a chaos state would be cheap to collect, the shared prefix would give the attacker a free message again, and the argument would rest on the first two points alone. Measuring the state's collision rate over a large sample cannot prove 384 bits, but it can rule out a gross loss, and the figure belongs here.
+
+**The alternative: commit to nothing secret.** A protocol can avoid the preimage and hiding requirements altogether by publishing a hash-based one-time signature public key (Lamport, WOTS) in the clear. It is made of hash outputs, so there is no curve for Shor and no nonce to keep, and the published value needs only binding. The security then rests on the signature scheme's own hash, not on this function.
 
 ---
 
