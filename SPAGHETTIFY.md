@@ -204,7 +204,7 @@ Everything above treats the input as public: a handle is typed, and the output o
 
 - **They need narrow pipes.** Each attack steers the internal chaining states of both hashes at once (the interchange structure), and its cost is counted in n-bit state collisions. Two of the three hashes here carry far more state than they output: SHA-512 chains 512 bits and is truncated to 256, and SHA3-256 carries a 1600-bit state with a 512-bit capacity. Steering either costs on the order of 2²⁵⁶ per state collision, which is the generic bound already. Only BLAKE3 has 256-bit chaining values, and it is a tree, not a chain.
 - **They need enormous messages.** The best cases are reached only at message lengths of 2^(n/3) blocks and more, 2⁸⁵ blocks at n = 256. A commitment's opening has a fixed, small size, and a verifier that refuses any other size removes the attack's working room entirely. **A protocol that commits with spaghettify must fix the length of what it commits to.**
-- **They need a free message.** The interchange structure is assembled from message fragments that are reused across many candidate messages sharing chaining states. The finalizer's input begins with `chaos_state`, a function of the whole rest, so two different inputs do not share even their first block, and no chaining state is reused between candidates. This is the same binding as §5.3, and it is only as strong as chaos_amp's output is spread (see the open item below).
+- **They need a free message.** The interchange structure is assembled from message fragments that are reused across many candidate messages sharing chaining states. The finalizer's input begins with `chaos_state`, a function of the whole rest, so two different inputs do not share even their first block, and no chaining state is reused between candidates. This is the same binding as §5.3, and it is only as strong as chaos_amp's output is spread (measured below).
 
 With those in place the cost of a preimage is the generic one: 2²⁵⁶ classical evaluations, about 2¹²⁸ with Grover, each evaluation a full spaghettify. Conjectured, as in §5.3, and not yet tested by outside cryptanalysis.
 
@@ -212,7 +212,28 @@ With those in place the cost of a preimage is the generic one: 2²⁵⁶ classic
 
 **Binding.** Opening one commitment two ways is a collision, covered by §5.3: 2¹²⁸.
 
-**Open item: how spread is the chaos state?** §5.3 and the third point above both lean on `chaos_state` tying the first 48 bytes to the rest, and §5.3 prices a free string's self-consistency at 2⁻³⁸⁴, which assumes the state is close to uniform over its 384 bits. chaos_amp is lossy on purpose (~700–2500 bits destroyed per call), and this document does not yet say how many bits of entropy its 48-byte output keeps. If that number were small, inputs sharing a chaos state would be cheap to collect, the shared prefix would give the attacker a free message again, and the argument would rest on the first two points alone. Measuring the state's collision rate over a large sample cannot prove 384 bits, but it can rule out a gross loss, and the figure belongs here.
+**How spread is the chaos state: measured, not proven.** §5.3 and the third point above both lean on `chaos_state` tying the first 48 bytes to the rest, and §5.3 prices a free string's self-consistency at 2⁻³⁸⁴, which assumes the state is close to uniform over its 384 bits. chaos_amp is lossy on purpose, so the spread was counted at the sizes that can be counted in full (`cargo run --release --example chaos_spread`; the smallest size runs on every `cargo test`, `tests/chaos_spread.rs`). Each measurement was run on two feeds: the counter thru BLAKE3-XOF, as spaghettify feeds it, and the raw counter in an otherwise zero block, the harshest input there is. The figures, beside what an evenly spread function gives:
+
+| Measurement | Even spread | BLAKE3-XOF feed | Raw counter feed |
+|---|---|---|---|
+| All 2¹⁶ inputs, each byte of the state (48 bytes, 256 values): chi-square | 255 ± 22.6 | mean 253.2, furthest byte +2.3 sd | mean 254.2, furthest byte −1.9 sd |
+| …values a byte never takes | 0 | 0 | 0 |
+| All 2³² inputs, each 16-bit window (47 windows, 65,536 values): chi-square | 65,535 ± 362 | mean 71,077, windows from +3.3 to +28.5 sd | mean 71,159, furthest +29.5 sd |
+| …values a window never takes | 0 | 0 | 0 |
+| …fewest and most times any value is taken | 65,536 ± 256 | 64,176 and 67,096 | 64,262 and 67,015 |
+| 2²⁶ inputs, pairs agreeing on a 36-bit cut (four cuts) | 32,768 ± 181 | 32,856 · 33,136 · 32,817 · 32,876 | 32,714 · 32,704 · 32,750 · 32,583 |
+| 2²⁶ inputs, pairs agreeing on a whole 64-bit word | 0 | 0 | 0 |
+
+What the numbers say:
+
+- **Every value is reached**, at both sizes, on both feeds.
+- **The 16-bit windows are slightly uneven, and the unevenness is real.** At 2³² inputs the chi-square sits about 8 % above an even spread's, on both feeds alike, so it is the function and not the input. It follows the buckets: windows that start a 3-byte bucket average 74,112, windows on a bucket's last two bytes 67,558, windows that straddle two buckets 71,592. As a size: each value's probability is off by about 0.11 % (root mean square), which is about one millionth of a bit of the 16 in a window. It took 2³² samples to see, and the 2¹⁶ run does not see it.
+- **Repeats are where an even spread puts them.** Four 36-bit cuts on each feed, all within about 2 sd of 32,768, and no 64-bit word repeated.
+
+So at every size counted, nothing like a gross loss shows: the state loses on the order of a millionth of a bit per 16-bit window, not bits. That says nothing certain about all 384 bits, which cannot be counted; it is what the function does where it can be.
+
+**The absorb fold, a stated property.** chaos_amp takes 512 bits into a 384-bit state by XOR-folding each 4-byte chunk's top byte into its bottom byte (§4.2). Two blocks that differ by the same value in a chunk's top and bottom bytes are one state, with no work: every state has 2¹²⁸ blocks behind it (`tests/chaos_spread.rs`, `the_absorb_fold_gives_one_state_to_many_blocks`). spaghettify never hands chaos_amp a chosen block: BLAKE3-XOF stands in front, so finding two inputs whose blocks fold alike is a 384-bit match, a 2¹⁹² search, above the function's own 2¹²⁸ collision bound, and the input reaches the finalizer directly. **Anything that calls chaos_amp on a block an attacker chooses must not expect distinct blocks to give distinct states.**
+
 
 **The alternative: commit to nothing secret.** A protocol can avoid the preimage and hiding requirements altogether by publishing a hash-based one-time signature public key (Lamport, WOTS) in the clear. It is made of hash outputs, so there is no curve for Shor and no nonce to keep, and the published value needs only binding. The security then rests on the signature scheme's own hash, not on this function.
 
@@ -352,5 +373,6 @@ The bifurcation incident is the entire reason `chaos_amp` exists as ihi's core m
 - [src/spaghettify.rs](src/spaghettify.rs) — wrapper implementation
 - [tests/test_vectors.rs](tests/test_vectors.rs) — byte-level conformance contract
 - [examples/gen_test_vectors.rs](examples/gen_test_vectors.rs) — regenerate vectors when intentional algorithm changes happen
+- [examples/chaos_spread](examples/chaos_spread/main.rs) and [tests/chaos_spread.rs](tests/chaos_spread.rs): the spread measurements behind §5.4
 - [/mnt/Harbor/Code/PIPE/rtl/chaos_amp_v2.v](../PIPE/rtl/chaos_amp_v2.v) — silicon implementation (the other half of the bit-exact unification)
 - [/mnt/Harbor/Code/PIPE/PROTOCOL.md](../PIPE/PROTOCOL.md) — PIPE protocol context for how chaos_amp is used downstream
