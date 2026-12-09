@@ -49,7 +49,7 @@ const ROUNDS: usize = 17; // Tuned for ~1s on 2025 hardware
 /// # Examples
 ///
 /// ```rust,no_run
-/// use ihi::handle_to_proof; let public_id = handle_to_proof("fractal decoder");
+/// use ihi::handle_to_proof; let public_id = handle_to_proof("alice");
 /// ```
 ///
 /// For callers that need to manage the BLAKE3 pre-hash themselves, this lower-level entry point accepts the hash directly. The canonical pipeline for a plaintext handle is [`handle_to_proof`].

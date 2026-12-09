@@ -2,7 +2,7 @@
 name = "ihi"
 version = "0.0.48"
 edition = "2021"
-description = "Identity crypto primitives: spaghettify chaos amplifier, smear_hash, handle_proof"
+description = "Identity crypto primitives: spaghettify chaos amplifier, smear_hash, handle_proof, keyring"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nickspiker/ihi"
 keywords = ["cryptography", "hash", "no-std", "identity"]
@@ -24,7 +24,7 @@ keyring = []
 #
 # ─── ZERO NON-DETERMINISTIC DEPENDENCIES — BY CONSTRUCTION ───
 #
-# Every byte of every output from this crate is computed by pure integer arithmetic over fixed-width types (u8/u16/u32/u64/i8/i16, plus i256's U256). No floating point. No allocation-order-dependent state. No platform-defined behavior. No `#[cfg(target_*)]` branches. The chaos amplifier (`chaos_amp`) is bit-exact with PIPE's silicon Verilog at `/mnt/Harbor/Code/pipe/rtl/chaos_amp_v2.v` — same algorithm, two implementations, one byte-level contract.
+# Every byte of every output from this crate is computed by pure integer arithmetic over fixed-width types (u8/u16/u32/u64/i8/i16, plus i256's U256). No floating point. No allocation-order-dependent state. No platform-defined behavior. No `#[cfg(target_*)]` branches. The chaos amplifier (`chaos_amp`) is bit-exact with PIPE's silicon Verilog at `/mnt/Harbor/Code/PIPE/rtl/chaos_amp_v2.v` — same algorithm, two implementations, one byte-level contract.
 #
 # The transitive dependency surface below is deliberately and PERMANENTLY restricted to:
 #   - blake3, sha2, sha3: cryptographic hash functions with frozen wire formats. Their output bytes are specified at the bit level by their respective standards (RFC 9381, FIPS 180-4, FIPS 202). A patch-version bump may change implementation details (SIMD lanes, lookup tables) but CANNOT change output bytes without breaking the published standard.
@@ -43,7 +43,7 @@ keyring = []
 #
 # Historical note: an earlier version of this crate depended on `spirix` (deterministic floating-point) for the spaghettify chaos layer. That dependency was removed and replaced with `chaos_amp` (pure integer math) precisely because a silent spirix minor-version bump across published ihi versions caused a bifurcated identity namespace — the same handle string resolved to different public IDs depending on which ihi version Cargo happened to pick. ihi has no transitive deps that can drift now. Keep it that way.
 blake3 = { version = "1", default-features = false }
-# vsf "0.6" is the FROZEN ENCODER LANE — published specifically for this pin (byte-identical to vsf 0.8.0 at the time of freezing). The x text encoder (NFC + full-codespace Huffman) behind handle_to_hash can never move underneath identity derivation while vsf's main lane iterates. Pinning the main lane instead would also recreate the vsf↔ihi cycle for vsf's handle feature. Do not bump this to a main-lane version; lane changes (0.6.43+) happen only as coordinated encoder emergencies.
+# vsf 0.11 with only `x-full`: the no_std x text encoder (NFC + the full-codespace Huffman codebook in its fixed order) behind handle_to_hash. Until 2026-11-10 this pinned vsf "0.6", the frozen encoder lane with the random-order table; the owner moved identities to the 0.11 codebook (every ASCII character and every code of 20 bits or fewer byte-identical, other characters moved, tests/test_vectors.rs re-pinned). The codebook is the wire format of every handle hash: a vsf bump that changes it is a coordinated identity change, never a routine one. vsf's own `handle` feature depends on ihi, so a release of ihi on this line and vsf's ihi requirement have to be chosen together.
 vsf = { version = "0.11", path = "../vsf", default-features = false, features = ["x-full"], optional = true }
 sha2 = { version = "0.10", default-features = false }
 sha3 = { version = "0.10", default-features = false }
