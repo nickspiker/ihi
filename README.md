@@ -10,7 +10,7 @@ This crate computes exactly that.
 
 ```toml
 [dependencies]
-ihi = "0.0.48"
+ihi = "0.0.49"
 ```
 
 > **Pre-1.0 stability:** Until `0.1.0`, the algorithms themselves (spaghettify, the handle-proof PoW, the provable-destruction construction) may still see breaking changes. These are very new ideas and the byte-level contract is not yet frozen — every 0.0.x release is permitted to alter test vectors. The determinism guarantees below apply *within* a given version, not across them. Pin exact versions if you publish identities you intend to verify later.
@@ -111,7 +111,7 @@ ihi builds vsf with `default-features = false, features = ["x-full"]`: the no_st
 
 Together this means `handle_to_proof("café")` and `handle_to_proof("cafe\u{0301}")` produce the same 32-byte proof. Any change to either anchor would invalidate every published identity and trigger a MAJOR version bump per the rules in `Cargo.toml`.
 
-> **History**: ihi after 0.0.48 hashes handles on vsf 0.11's codebook, reissued in a fixed order (2026-11-10); ihi 0.0.45 to 0.0.48 used the table of vsf's frozen 0.6 lane. Every ASCII character and every code of 20 bits or fewer kept its bytes, so every ASCII handle hashes as before; a handle holding other characters (`中文`, `🚀`) hashes differently and must be re-attested.
+> **History**: ihi after 0.0.48 hashes handles on vsf 0.11's codebook, reissued in a fixed order (2026-11-10); ihi 0.0.45 to 0.0.48 used the table of vsf's frozen 0.6 lane. Every ASCII character and every code of 20 bits or fewer kept its bytes, so a handle made only of those characters hashes as before (a handle is x text, never ASCII); a handle holding other characters (`中文`, `🚀`) hashes differently and must be re-attested.
 >
 > ihi ≤ 0.0.43 inherited a vsf ≤ 0.3.x bug where the Huffman encoder did NOT actually perform NFC normalization despite the documentation claiming so. NFD-form handles hashed differently from NFC-form handles for the same logical text. ihi 0.0.44 + vsf 0.4.0 fix this at the source. Identities computed by earlier versions over NFD-form input are bifurcated and must be re-attested.
 
