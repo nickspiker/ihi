@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use alloc::vec;
 use i256::U256;
 
 const SIZE: usize = 24_873_856; // 24MB - fits in L3 cache, prevents bulk parallelization
@@ -54,12 +54,8 @@ const ROUNDS: usize = 17; // Tuned for ~1s on 2025 hardware
 ///
 /// For callers that need to manage the BLAKE3 pre-hash themselves, this lower-level entry point accepts the hash directly. The canonical pipeline for a plaintext handle is [`handle_to_proof`].
 pub fn handle_proof(hash: &blake3::Hash) -> blake3::Hash {
-    // Allocate scratch buffer without initialization (for performance)
-    let mut scratch = Vec::with_capacity(SIZE);
-    // SAFETY: Buffer is completely filled by Phase 1 and Phase 2 before the final hash. Phase 1 fills [0..fill_size], Phase 2 fills [fill_size..SIZE]. SIZE is exactly divisible by CHUNK_SIZE (24_873_856 / 32 = 777_308).
-    unsafe {
-        scratch.set_len(SIZE);
-    }
+    // Zeroed, not left uninitialised: a slice over uninitialised memory is undefined behaviour even when every byte is written before it is read, and a large zeroed allocation costs about nothing (the allocator hands out fresh zero pages).
+    let mut scratch = vec![0u8; SIZE];
 
     let mut round_hash = *hash;
 
